@@ -1,0 +1,8 @@
+{
+  "name": "pm2-runtime",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "dependencies": {
+    "pm2": "7.1.4"
+  }
+}

@@ -41,14 +41,16 @@ FROM node:${NODE_VERSION}-alpine${ALPINE_VERSION} AS pm2_install
 
 ARG PNPM_VERSION
 
-ENV PNPM_HOME=/usr/local/share/pnpm
-# pnpm 11 and later install global binaries into PNPM_HOME/bin.
-ENV PATH=${PNPM_HOME}/bin:${PATH}
+WORKDIR /usr/local/share/pm2
 
-# Install pm2 here, so the production image needs no package manager.
+# Install pm2 here, so the production image needs no package manager. A project
+# install instead of a global one, because pnpm applies overrides and a lockfile
+# only to projects.
 RUN corepack enable \
- && corepack prepare pnpm@${PNPM_VERSION} --activate \
- && pnpm add --global pm2
+ && corepack prepare pnpm@${PNPM_VERSION} --activate
+
+COPY docker/pm2/package.json docker/pm2/pnpm-lock.yaml docker/pm2/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile --prod
 
 # The production image starts from plain Alpine and receives only what the
 # container runs. The official Node.js image also carries npm and yarn, which
@@ -56,9 +58,7 @@ RUN corepack enable \
 FROM alpine:${ALPINE_VERSION} AS production
 ENV NODE_ENV=production
 ENV PM2_HOME=/home/node/app-pm2/.pm2
-ENV PNPM_HOME=/usr/local/share/pnpm
-# pnpm 11 and later install global binaries into PNPM_HOME/bin.
-ENV PATH=${PNPM_HOME}/bin:${PATH}
+ENV PATH=/usr/local/share/pm2/node_modules/.bin:${PATH}
 
 # libstdc++ is the C++ runtime the node binary links against. The upgrade
 # installs the patched zlib, OpenSSL and BusyBox packages, because the base
@@ -68,8 +68,8 @@ RUN apk upgrade --no-cache zlib libssl3 libcrypto3 busybox busybox-binsh ssl_cli
 
 # The binary the build stages ran, so NODE_VERSION sets the version once.
 COPY --from=pm2_install /usr/local/bin/node /usr/local/bin/node
-# The pnpm global directory holds pm2 and the pm2-runtime command shim.
-COPY --from=pm2_install /usr/local/share/pnpm /usr/local/share/pnpm
+# This directory holds pm2 and the pm2-runtime command shim.
+COPY --from=pm2_install /usr/local/share/pm2 /usr/local/share/pm2
 
 # Create direcotry for pm2:
 RUN mkdir -p /home/node/app-pm2/ && chown -R nobody:nobody /home/node/app-pm2/
